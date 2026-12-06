@@ -1,6 +1,6 @@
 import { css } from '@linaria/core'
 import { FitAddon } from '@xterm/addon-fit'
-import { Terminal } from '@xterm/xterm'
+import { Terminal, type ILinkProvider } from '@xterm/xterm'
 import { useEffect, useRef, useState } from 'react'
 import type { ProcessLogEntry } from '../shared'
 import '@xterm/xterm/css/xterm.css'
@@ -76,6 +76,45 @@ export const XtermLogView = ({
     const fitAddon = new FitAddon()
     terminal.loadAddon(fitAddon)
     terminal.open(container)
+    terminal.registerLinkProvider({
+      provideLinks: (y, callback) => {
+        const line = terminal.buffer.active.getLine(y - 1)
+        if (!line) return callback(undefined)
+        const text = line.translateToString(true)
+        const links = Array.from(text.matchAll(/https?:\/\/[^\s"'<>)\]]+/g)).flatMap(match => {
+          const url = match[0].replace(/[.,;:!?]+$/, '')
+          if (!url) return []
+          const startIndex = match.index ?? 0
+          const endIndex = startIndex + url.length
+          const colAt: number[] = []
+          let textIndex = 0
+          let column = 0
+          for (let col = 0; col < line.length; col += 1) {
+            const cell = line.getCell(col)
+            if (!cell || cell.getWidth() === 0) continue
+            const chars = cell.getChars() || ' '
+            for (let offset = 0; offset < chars.length; offset += 1) {
+              colAt[textIndex + offset] = column + 1
+            }
+            textIndex += chars.length
+            column += cell.getWidth()
+          }
+          return [{
+            range: {
+              start: { x: colAt[startIndex], y },
+              end: { x: colAt[endIndex - 1], y },
+            },
+            text: url,
+            activate: (event: MouseEvent) => {
+              if (!event.ctrlKey && !event.metaKey) return
+              if (window.nodeDevMgrDesktop) void window.nodeDevMgrDesktop.openExternal(url)
+              else window.open(url, '_blank', 'noopener,noreferrer')
+            },
+          }]
+        })
+        callback(links)
+      },
+    } satisfies ILinkProvider)
     const copySelection = () => {
       const text = terminal.getSelection()
       if (!text) return

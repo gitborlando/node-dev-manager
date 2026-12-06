@@ -25,6 +25,7 @@ export class ProcessHost {
   private readonly processes = new Map<string, ManagedProcess>()
   private readonly logsById = new Map<string, ProcessLogEntry[]>()
   private readonly operations = new Map<string, Promise<ProcessSnapshot>>()
+  private readonly readyWaiters = new Map<string, Set<() => void>>()
 
   constructor(
     private readonly publishEvent: (event: ProcessEvent) => void,
@@ -36,6 +37,29 @@ export class ProcessHost {
   getLogs = () => Object.fromEntries(this.logsById)
 
   isBusy = (processId: string) => this.operations.has(processId)
+
+  waitForReady = async (processId: string, timeoutMs = 4000) => {
+    const record = this.processes.get(processId)
+    if (!record?.child) return
+
+    const waiters = this.readyWaiters.get(processId) ?? new Set<() => void>()
+    let timer: ReturnType<typeof setTimeout> | undefined
+    let finish = () => {}
+    const ready = new Promise<void>((resolve) => {
+      finish = resolve
+      timer = setTimeout(resolve, timeoutMs)
+      waiters.add(finish)
+      this.readyWaiters.set(processId, waiters)
+    })
+
+    try {
+      await Promise.race([record.waitForExit, ready])
+    } finally {
+      clearTimeout(timer)
+      waiters.delete(finish)
+      if (waiters.size === 0) this.readyWaiters.delete(processId)
+    }
+  }
 
   startProcess = (input: ProcessStartInput) =>
     this.runExclusive(input.id, () => this.startManagedProcess(input))
@@ -191,6 +215,10 @@ export class ProcessHost {
     if (event.type === 'reset') this.logsById.set(event.processId, [])
     if (event.type === 'log') {
       const { processId, level, message, time } = event
+      if (level !== 'system' && /https?:\/\/|ready in|listening/i.test(message)) {
+        for (const resolve of this.readyWaiters.get(processId) ?? []) resolve()
+        this.readyWaiters.delete(processId)
+      }
       const logs = this.logsById.get(processId) ?? []
       this.logsById.set(processId, [...logs, { processId, level, message, time }].slice(-400))
     }

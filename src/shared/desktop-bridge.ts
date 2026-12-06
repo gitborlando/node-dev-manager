@@ -18,6 +18,7 @@ export const desktopProcessChannel = {
   loadProjects: 'project:load',
   saveProjects: 'project:save',
   copyText: 'clipboard:copy-text',
+  openExternal: 'shell:open-external',
   minimizeWindow: 'window:minimize',
   toggleMaximizeWindow: 'window:toggle-maximize',
   windowState: 'window:state',
@@ -42,6 +43,7 @@ export type DesktopProcessApi = {
   loadProjects: (fallback: ProjectConfig[]) => Promise<ProjectConfig[]>
   saveProjects: (projects: ProjectConfig[]) => Promise<void>
   copyText: (text: string) => Promise<void>
+  openExternal: (url: string) => Promise<void>
   minimizeWindow: () => void
   toggleMaximizeWindow: () => void
   getWindowState: () => Promise<DesktopWindowState>

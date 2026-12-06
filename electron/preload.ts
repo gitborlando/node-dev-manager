@@ -21,6 +21,7 @@ const desktopApi: DesktopProcessApi = {
   loadProjects: (fallback) => ipcRenderer.invoke(desktopProcessChannel.loadProjects, fallback),
   saveProjects: (projects) => ipcRenderer.invoke(desktopProcessChannel.saveProjects, projects),
   copyText: (text) => ipcRenderer.invoke(desktopProcessChannel.copyText, text),
+  openExternal: (url) => ipcRenderer.invoke(desktopProcessChannel.openExternal, url),
   minimizeWindow: () => {
     ipcRenderer.send(desktopProcessChannel.minimizeWindow)
   },

@@ -2,7 +2,6 @@ import { css, cx } from '@linaria/core'
 import {
   Copy,
   Minus,
-  Pencil,
   Plus,
   Square,
   X,
@@ -77,18 +76,12 @@ export const App = () => {
               onReorder={controller.reorderProjects}
               onStart={(projectId) => { void controller.startProject(projectId) }}
               onRestart={(projectId) => { void controller.restartProject(projectId) }}
+              onEdit={controller.openEditDialog}
+              onStop={(projectId) => { void controller.stopProject(projectId) }}
             />
           </div>
 
           <div className={toolbarClass}>
-            <IconButton
-              className={toolbarButtonClass}
-              data-no-titlebar-toggle="true"
-              disabled={!activeProject}
-              title="编辑当前服务"
-              onClick={() => activeProject && controller.openEditDialog(activeProject.id)}>
-              <Pencil size={14} />
-            </IconButton>
             <IconButton
               className={toolbarButtonClass}
               data-no-titlebar-toggle="true"

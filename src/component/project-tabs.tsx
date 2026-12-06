@@ -1,6 +1,7 @@
 import { css, cx } from '@linaria/core'
-import { Play, RotateCw } from 'lucide-react'
-import { useRef, useState } from 'react'
+import { Pencil, Play, RotateCw, SquareX } from 'lucide-react'
+import { useEffect, useRef, useState } from 'react'
+import { createPortal } from 'react-dom'
 import { createStoppedSnapshot, type ProcessSnapshot, type ProjectConfig } from '../shared'
 import { IconButton } from './icon-button'
 
@@ -12,6 +13,8 @@ type ProjectTabsProps = {
   onReorder: (sourceId: string, targetId: string, after: boolean) => void
   onStart: (projectId: string) => void
   onRestart: (projectId: string) => void
+  onEdit: (projectId: string) => void
+  onStop: (projectId: string) => void
 }
 
 export const ProjectTabs = ({
@@ -22,9 +25,29 @@ export const ProjectTabs = ({
   onReorder,
   onStart,
   onRestart,
+  onEdit,
+  onStop,
 }: ProjectTabsProps) => {
   const draggedId = useRef('')
+  const menuRef = useRef<HTMLDivElement | null>(null)
   const [dropTarget, setDropTarget] = useState<{ id: string; after: boolean } | null>(null)
+  const [contextMenu, setContextMenu] = useState<{ id: string; x: number; y: number } | null>(null)
+
+  useEffect(() => {
+    if (!contextMenu) return
+    const closeOnOutsideClick = (event: MouseEvent) => {
+      if (!menuRef.current?.contains(event.target as Node)) setContextMenu(null)
+    }
+    const closeOnEscape = (event: KeyboardEvent) => {
+      if (event.key === 'Escape') setContextMenu(null)
+    }
+    document.addEventListener('mousedown', closeOnOutsideClick)
+    document.addEventListener('keydown', closeOnEscape)
+    return () => {
+      document.removeEventListener('mousedown', closeOnOutsideClick)
+      document.removeEventListener('keydown', closeOnEscape)
+    }
+  }, [contextMenu])
 
   if (projects.length === 0) {
     return <div className={emptyClass}>暂无服务</div>
@@ -52,6 +75,10 @@ export const ProjectTabs = ({
           <div key={project.id}
             className={cx(tabClass, isActive ? tabActiveClass : tabIdleClass, targetClass)}
             draggable
+            onContextMenu={(event) => {
+              event.preventDefault()
+              setContextMenu({ id: project.id, x: event.clientX, y: event.clientY })
+            }}
             onDragStart={(event) => {
               draggedId.current = project.id
               event.dataTransfer.effectAllowed = 'move'
@@ -95,9 +122,51 @@ export const ProjectTabs = ({
           </div>
         )
       })}
+      {contextMenu ? (() => {
+        const project = projects.find(item => item.id === contextMenu.id)
+        const isRunning = runtimeById[contextMenu.id]?.status === 'running'
+        if (!project) return null
+        return createPortal(
+          <div ref={menuRef} className={contextMenuClass} data-no-titlebar-toggle="true"
+            style={{ left: contextMenu.x, top: contextMenu.y }}>
+            <button onClick={() => { onEdit(project.id); setContextMenu(null) }}><Pencil size={14} />修改</button>
+            <button disabled={!isRunning} onClick={() => { onStop(project.id); setContextMenu(null) }}><SquareX size={14} />关闭进程</button>
+          </div>,
+          document.body,
+        )
+      })() : null}
     </div>
   )
 }
+
+const contextMenuClass = css`
+  position: fixed;
+  z-index: 60;
+  display: grid;
+  min-width: 150px;
+  padding: 4px;
+  border: 1px solid var(--panel-border);
+  border-radius: 8px;
+  background: white;
+  box-shadow: 0 8px 24px rgba(15, 23, 42, 0.18);
+  -webkit-app-region: no-drag;
+
+  & button {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    border: 0;
+    border-radius: 5px;
+    padding: 8px 10px;
+    background: transparent;
+    color: var(--text-main);
+    text-align: left;
+    cursor: pointer;
+  }
+
+  & button:hover:not(:disabled) { background: #f1f5f9; }
+  & button:disabled { color: #94a3b8; cursor: default; }
+`
 
 const scrollerClass = css`
   display: flex;

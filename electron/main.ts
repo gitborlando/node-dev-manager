@@ -10,6 +10,7 @@ import {
   ipcMain,
   nativeImage,
   clipboard,
+  shell,
 } from 'electron'
 import type { ProjectCommandOption, ProjectConfig, ProjectImportResult } from '../src/shared'
 import { ProcessHost } from './process-host'
@@ -131,6 +132,10 @@ const createMainWindow = async () => {
 const registerIpcHandlers = () => {
   ipcMain.handle(desktopProcessChannel.list, () => processHost.listProcesses())
   ipcMain.handle(desktopProcessChannel.logs, () => processHost.getLogs())
+  ipcMain.handle(desktopProcessChannel.openExternal, (_event, url: string) => {
+    if (typeof url !== 'string' || !/^https?:\/\//i.test(url)) throw new Error('INVALID_EXTERNAL_URL')
+    return shell.openExternal(url)
+  })
   ipcMain.handle(desktopProcessChannel.copyText, (_event, text: string) => {
     if (typeof text !== 'string') throw new Error('INVALID_CLIPBOARD_TEXT')
     clipboard.writeText(text)
@@ -141,7 +146,7 @@ const registerIpcHandlers = () => {
     if (registeredProjects === null) {
       registeredProjects = await projectRegistry.save(fallback)
     }
-    await startRegisteredServices()
+    void startRegisteredServices()
     return registeredProjects
   })
   ipcMain.handle(desktopProcessChannel.saveProjects, async (_event, projects: ProjectConfig[]) => {
@@ -216,8 +221,8 @@ if (hasSingleInstanceLock) {
     }
     createTray()
     registerIpcHandlers()
-    await startRegisteredServices()
     await createMainWindow()
+    void startRegisteredServices()
 
     app.on('activate', () => {
       if (mainWindow === null || BrowserWindow.getAllWindows().length === 0) {
@@ -316,8 +321,11 @@ const runProjectAction = async (project: ProjectConfig) => {
 const startRegisteredServices = async () => {
   if (servicesStarted || registeredProjects === null || registryLoadError || isQuitting) return
   servicesStarted = true
-  // One failed service must not prevent the others from starting.
-  await Promise.allSettled(registeredProjects.map(project => runProjectAction(project)))
+  for (const project of [...registeredProjects]) {
+    if (isQuitting) break
+    await runProjectAction(project)
+    await processHost.waitForReady(project.id)
+  }
 }
 
 const showMainWindow = () => {
